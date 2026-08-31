@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Talkora | Discord Backend Admin</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0d1117; color: #c9d1d9; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
+        .box { background-color: #161b22; padding: 30px; border-radius: 12px; border: 1px solid #30363d; width: 100%; max-width: 500px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        h2 { text-align: center; color: #58a6ff; margin-top: 0; }
+        .section-title { font-size: 14px; color: #8b949e; border-bottom: 1px solid #30363d; margin: 20px 0 15px; padding-bottom: 5px; text-transform: uppercase; letter-spacing: 1px; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-size: 13px; color: #8b949e; }
+        input { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #30363d; background-color: #0d1117; color: #ffffff; box-sizing: border-box; font-family: 'Courier New', Courier, monospace; font-size: 14px; }
+        input:focus { outline: none; border-color: #58a6ff; box-shadow: 0 0 0 2px rgba(88,166,255,0.3); }
+        button { width: 100%; padding: 14px; border: none; border-radius: 8px; background-color: #238636; color: white; font-weight: bold; cursor: pointer; font-size: 16px; transition: 0.2s; margin-top: 10px; }
+        button:hover { background-color: #2ea043; }
+        #status { margin-top: 20px; text-align: center; font-size: 14px; min-height: 20px; border-radius: 6px; padding: 10px; }
+        .info-text { font-size: 11px; color: #8b949e; margin-top: 4px; line-height: 1.4; }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <h2>Talkora Admin Panel</h2>
+
+    <!-- GitHub API Config -->
+    <div class="section-title">GitHub Authentication</div>
+    <div class="input-group">
+        <label>Personal Access Token (PAT)</label>
+        <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxx">
+        <div class="info-text">Required to update config.json on your GitHub repository.</div>
+    </div>
+
+    <!-- Discord Core Config -->
+    <div class="section-title">Discord Bot Settings</div>
+    <div class="input-group">
+        <label>Bot Token</label>
+        <input type="text" id="botToken" placeholder="Enter Discord Bot Token">
+    </div>
+    <div class="input-group">
+        <label>Server (Guild) ID</label>
+        <input type="text" id="guildId" placeholder="Enter Discord Server ID">
+    </div>
+
+    <!-- Storage Channels -->
+    <div class="section-title">Data Storage Channels</div>
+    <div class="input-group">
+        <label>Chats Channel ID</label>
+        <input type="text" id="chatChannelId" placeholder="ID for storing messages">
+    </div>
+    <div class="input-group">
+        <label>Posts Channel ID</label>
+        <input type="text" id="postsChannelId" placeholder="ID for storing images/videos">
+    </div>
+    <div class="input-group">
+        <label>Users Channel ID</label>
+        <input type="text" id="usersChannelId" placeholder="ID for storing user profiles">
+    </div>
+
+    <button onclick="saveToGitHub()">Save & Deploy Configuration</button>
+    <div id="status"></div>
+</div>
+
+<script>
+    // --- CONFIGURE THESE TWO LINES ---
+    const OWNER = "talibvv"; // Apna GitHub username likhein
+    const REPO = "talkora-config";       // Apni Repository ka naam likhein
+    const PATH = "config.json";
+
+    async function saveToGitHub() {
+        const ghToken = document.getElementById('ghToken').value.trim();
+        const configData = {
+            botToken: document.getElementById('botToken').value.trim(),
+            guildId: document.getElementById('guildId').value.trim(),
+            channels: {
+                chats: document.getElementById('chatChannelId').value.trim(),
+                posts: document.getElementById('postsChannelId').value.trim(),
+                users: document.getElementById('usersChannelId').value.trim()
+            },
+            lastUpdated: new Date().toLocaleString()
+        };
+
+        const status = document.getElementById('status');
+
+        if(!ghToken) {
+            showStatus("❌ GitHub Token missing!", "#f85149");
+            return;
+        }
+
+        showStatus("⏳ Connecting to GitHub...", "#58a6ff");
+
+        try {
+            // 1. Get existing file to get SHA
+            const getRes = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${PATH}`, {
+                headers: { "Authorization": `token ${ghToken}` }
+            });
+
+            let sha = "";
+            if(getRes.ok) {
+                const fileData = await getRes.json();
+                sha = fileData.sha;
+            }
+
+            // 2. Prepare and Upload
+            const base64Content = btoa(unescape(encodeURIComponent(JSON.stringify(configData, null, 2))));
+
+            const putRes = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${PATH}`, {
+                method: "PUT",
+                headers: {
+                    "Authorization": `token ${ghToken}`,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    message: "Config updated via Talkora Admin Panel",
+                    content: base64Content,
+                    sha: sha !== "" ? sha : undefined
+                })
+            });
+
+            if(putRes.ok) {
+                showStatus("✅ Configuration saved to GitHub!", "#3fb950");
+            } else {
+                const err = await putRes.json();
+                showStatus("❌ GitHub Error: " + err.message, "#f85149");
+            }
+
+        } catch (error) {
+            showStatus("❌ Connection Error: " + error.message, "#f85149");
+        }
+    }
+
+    function showStatus(msg, color) {
+        const status = document.getElementById('status');
+        status.innerText = msg;
+        status.style.color = color;
+        status.style.border = `1px solid ${color}`;
+    }
+</script>
+
+</body>
+</html>
